@@ -1,0 +1,17 @@
+{
+  "name": "Audio Cutter — Trim, Enhance & Export MP3",
+  "short_name": "Audio Cutter",
+  "description": "Cut, enhance and export audio locally in your browser.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
