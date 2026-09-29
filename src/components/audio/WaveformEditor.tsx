@@ -336,7 +336,7 @@ export function WaveformEditor({
 
     const onHandleUp = (event: PointerEvent) => {
       if (!drag || drag.pointerId !== event.pointerId) return;
-      const moved = drag.moved;
+      const { moved, side } = drag;
       drag = null;
       const target = event.currentTarget as HTMLElement;
       try {
@@ -350,7 +350,12 @@ export function WaveformEditor({
         // A click event trails the gesture — ignore it briefly so the playhead
         // stays put, then let normal seeking resume.
         suppressSeekUntilRef.current = performance.now() + 250;
-        updateSelection(selectionRef.current);
+        const current = selectionRef.current;
+        // Playback picks up from the handle you just moved instead of 00:00.
+        if (!wavesurfer.isPlaying()) {
+          wavesurfer.setTime(side === "start" ? current.start : current.end);
+        }
+        updateSelection(current);
       }
     };
 
@@ -492,14 +497,9 @@ export function WaveformEditor({
       wavesurfer.pause();
       return;
     }
-    const { start, end } = selectionRef.current;
-    const position = wavesurfer.getCurrentTime();
-    // Resume where the playhead already sits inside the selection, otherwise
-    // jump to the green start handle instead of starting from the top.
-    const insideSelection = position >= start && position < end;
-    await wavesurfer
-      .play(insideSelection ? undefined : start)
-      .catch(() => undefined);
+    // Play from the playhead: 00:00 on a fresh file, or from wherever the user
+    // last pointed — a click on the waveform or a handle they dragged.
+    await wavesurfer.play().catch(() => undefined);
   }, [resume]);
 
   const previewSelection = useCallback(async () => {
