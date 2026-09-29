@@ -33,40 +33,91 @@ type AudioGraph = {
   volumeGain: GainNode;
 };
 
+type HandleSide = "start" | "end";
+
+/** Shortest selection we allow, in seconds. */
+const MIN_SELECTION = 0.1;
+/** Invisible grab area. Wide enough for a thumb, drawn from the visual bar only. */
+const HANDLE_HIT_WIDTH = 28;
+/** Width of the visible green / red bar — unchanged from the original design. */
+const HANDLE_BAR_WIDTH = 11;
+/** The grab area is centred on the edge, so the bar keeps sitting exactly on it. */
+const HANDLE_EDGE_OFFSET = HANDLE_HIT_WIDTH / 2;
+
+const handleColors: Record<HandleSide, string> = {
+  start: "#10b981",
+  end: "#ef4444",
+};
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
 function paintRegion(region: Region) {
   const element = region.element;
   if (!element) return;
   element.style.background = "rgba(37, 99, 235, 0.10)";
   element.style.borderRadius = "4px";
   element.style.boxShadow = "inset 0 0 0 1px rgba(37, 99, 235, 0.28)";
+}
 
-  const handles: Array<[Element | null, string, string]> = [
-    [element.querySelector('[part*="region-handle-left"]'), "#10b981", "Selection start"],
-    [element.querySelector('[part*="region-handle-right"]'), "#ef4444", "Selection end"],
-  ];
-  for (const [handle, color, label] of handles) {
-    if (!(handle instanceof HTMLElement)) continue;
-    Object.assign(handle.style, {
-      width: "11px",
-      top: "0px",
-      height: "100%",
-      border: "none",
-      borderLeft: "none",
-      borderRight: "none",
-      borderRadius: "5px",
-      background: color,
-      boxShadow: "0 2px 6px rgba(15, 23, 42, 0.28)",
-      display: "flex",
-      alignItems: "flex-start",
-      justifyContent: "center",
-      paddingTop: "4px",
-      cursor: "ew-resize",
-    });
-    handle.innerHTML =
-      '<span class="ws-handle-grip"><span></span><span></span></span>';
-    handle.setAttribute("aria-label", label);
-    handle.setAttribute("title", label);
-  }
+/**
+ * Builds one selection handle: a wide, transparent grab area (comfortable on
+ * touch) wrapping the original 11px coloured bar, which stays pinned to the
+ * selection edge.
+ */
+function createSelectionHandle(side: HandleSide) {
+  const element = document.createElement("div");
+  element.setAttribute("part", `selection-handle selection-handle-${side}`);
+  element.setAttribute("role", "slider");
+  element.setAttribute("aria-orientation", "horizontal");
+  element.setAttribute(
+    "aria-label",
+    side === "start" ? "Selection start" : "Selection end",
+  );
+  element.title =
+    side === "start" ? "Drag to set the start" : "Drag to set the end";
+  Object.assign(element.style, {
+    position: "absolute",
+    top: "0px",
+    left: "0%",
+    height: "100%",
+    width: `${HANDLE_HIT_WIDTH}px`,
+    transform: `translateX(-${HANDLE_EDGE_OFFSET}px)`,
+    // Must sit above the regions-container, which the plugin pins at z-index 5.
+    zIndex: "6",
+    background: "transparent",
+    pointerEvents: "auto",
+    // Lets a drag travel smoothly on touch instead of scrolling the page.
+    touchAction: "none",
+    cursor: "ew-resize",
+    userSelect: "none",
+    WebkitUserSelect: "none",
+  });
+
+  const bar = document.createElement("span");
+  bar.setAttribute("part", "selection-handle-bar");
+  Object.assign(bar.style, {
+    position: "absolute",
+    top: "0px",
+    bottom: "0px",
+    width: `${HANDLE_BAR_WIDTH}px`,
+    borderRadius: "5px",
+    background: handleColors[side],
+    boxShadow: "0 2px 6px rgba(15, 23, 42, 0.28)",
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "center",
+    paddingTop: "4px",
+    pointerEvents: "none",
+  });
+  if (side === "start") bar.style.left = `${HANDLE_EDGE_OFFSET}px`;
+  else bar.style.right = `${HANDLE_EDGE_OFFSET}px`;
+  bar.innerHTML =
+    '<span class="ws-handle-grip"><span></span><span></span></span>';
+
+  element.appendChild(bar);
+  return element;
 }
 
 function tickStep(duration: number) {
@@ -93,6 +144,8 @@ export function WaveformEditor({
   const peakRef = useRef(peak);
   const selectionRef = useRef<Selection>({ start: 0, end: 0 });
   const durationRef = useRef(0);
+  /** Timestamp until which clicks on the waveform are ignored (post-drag). */
+  const suppressSeekUntilRef = useRef(0);
 
   // Keep the imperative audio graph in sync with the latest props without
   // re-creating it (refs are only ever read from event handlers / effects).
@@ -168,8 +221,11 @@ export function WaveformEditor({
 
     // Click anywhere on the waveform (except after a handle drag) to seek.
     const onWaveformClick = (event: MouseEvent) => {
+      // The click that trails a handle drag must not move the playhead.
+      if (performance.now() < suppressSeekUntilRef.current) return;
       if (durationRef.current <= 0) return;
-      const rect = container.getBoundingClientRect();
+      // Same box the handles are measured against, so seeking and dragging agree.
+      const rect = wavesurfer.getWrapper().getBoundingClientRect();
       if (rect.width <= 0) return;
       const ratio = Math.min(
         1,
@@ -179,30 +235,159 @@ export function WaveformEditor({
     };
     container.addEventListener("click", onWaveformClick);
 
-    // Live readouts update locally; the parent only hears about the final range
-    // so dragging a handle stays smooth.
-    regions.on("region-update", (region) => {
-      selectionRef.current = { start: region.start, end: region.end };
-      setSelection(selectionRef.current);
-    });
-    regions.on("region-updated", (region) => {
-      updateSelection({ start: region.start, end: region.end });
-    });
+    /* ------------------------------------------------------------------
+       Selection range: one region for the highlight plus two handles we
+       drag ourselves. The built-in handles debounce the first 100ms of a
+       touch gesture, which makes them feel sticky on phones, so the drag
+       is handled here with pointer capture instead.
+       ------------------------------------------------------------------ */
+    let range: Region | null = null;
+    let startHandle: HTMLDivElement | null = null;
+    let endHandle: HTMLDivElement | null = null;
+    let drag: {
+      side: HandleSide;
+      pointerId: number;
+      secondsPerPixel: number;
+      originX: number;
+      offset: number;
+      moved: boolean;
+    } | null = null;
+
+    const placeHandles = (next: Selection) => {
+      const total = durationRef.current;
+      if (total <= 0) return;
+      const startPercent = (next.start / total) * 100;
+      const endPercent = (next.end / total) * 100;
+      if (startHandle) {
+        startHandle.style.left = `${startPercent}%`;
+        startHandle.setAttribute("aria-valuemin", "0");
+        startHandle.setAttribute("aria-valuemax", next.end.toFixed(2));
+        startHandle.setAttribute("aria-valuenow", next.start.toFixed(2));
+      }
+      if (endHandle) {
+        endHandle.style.left = `${endPercent}%`;
+        endHandle.setAttribute("aria-valuemin", next.start.toFixed(2));
+        endHandle.setAttribute("aria-valuemax", total.toFixed(2));
+        endHandle.setAttribute("aria-valuenow", next.end.toFixed(2));
+      }
+    };
+
+    /**
+     * Single source of truth for the range: region highlight, handle
+     * positions and React state always move together. `notify` is only true
+     * once a drag settles, so the page doesn't re-render mid-gesture.
+     */
+    const applyRange = (next: Selection, notify: boolean) => {
+      if (notify) {
+        updateSelection(next);
+      } else {
+        selectionRef.current = next;
+        setSelection(next);
+      }
+      range?.setOptions({ start: next.start, end: next.end });
+      placeHandles(next);
+    };
+
+    const onHandleDown = (side: HandleSide) => (event: PointerEvent) => {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      // The handles live on the wrapper, so its box is the time→pixel scale.
+      const rect = wavesurfer.getWrapper().getBoundingClientRect();
+      if (durationRef.current <= 0) return;
+      if (rect.width <= 0) return;
+
+      // Don't let the browser scroll the page or select text while dragging.
+      event.preventDefault();
+      event.stopPropagation();
+
+      const secondsPerPixel = durationRef.current / rect.width;
+      const current = selectionRef.current;
+      const edge = side === "start" ? current.start : current.end;
+      drag = {
+        side,
+        pointerId: event.pointerId,
+        secondsPerPixel,
+        originX: rect.left,
+        // Preserve the grab distance so the edge never jumps on pointerdown.
+        offset: edge - (event.clientX - rect.left) * secondsPerPixel,
+        moved: false,
+      };
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    };
+
+    const onHandleMove = (event: PointerEvent) => {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      event.preventDefault();
+      const total = durationRef.current;
+      const seconds =
+        (event.clientX - drag.originX) * drag.secondsPerPixel + drag.offset;
+      const current = selectionRef.current;
+
+      if (drag.side === "start") {
+        const start = clamp(seconds, 0, current.end - MIN_SELECTION);
+        if (Math.abs(start - current.start) < 0.0005) return;
+        applyRange({ start, end: current.end }, false);
+      } else {
+        const end = clamp(seconds, current.start + MIN_SELECTION, total);
+        if (Math.abs(end - current.end) < 0.0005) return;
+        applyRange({ start: current.start, end }, false);
+      }
+      drag.moved = true;
+    };
+
+    const onHandleUp = (event: PointerEvent) => {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const moved = drag.moved;
+      drag = null;
+      const target = event.currentTarget as HTMLElement;
+      try {
+        if (target.hasPointerCapture(event.pointerId)) {
+          target.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // The capture was already released (e.g. pointercancel).
+      }
+      if (moved) {
+        // A click event trails the gesture — ignore it briefly so the playhead
+        // stays put, then let normal seeking resume.
+        suppressSeekUntilRef.current = performance.now() + 250;
+        updateSelection(selectionRef.current);
+      }
+    };
 
     wavesurfer.on("ready", (loadedDuration) => {
+      if (range) return;
       durationRef.current = loadedDuration;
       setDuration(loadedDuration);
-      const region = regions.addRegion({
+      // resize:false keeps the library's sticky touch handles out of the way;
+      // this element only paints the highlighted selection.
+      range = regions.addRegion({
         id: "selection",
         start: 0,
         end: loadedDuration,
         drag: false,
-        resize: true,
-        minLength: 0.1,
+        resize: false,
+        minLength: MIN_SELECTION,
         color: "rgba(37, 99, 235, 0.10)",
       });
-      paintRegion(region);
-      updateSelection({ start: 0, end: loadedDuration });
+      paintRegion(range);
+
+      // The plugin drops the region element into the wrapper a tick later, so
+      // the handles are mounted on the wrapper itself — same box, same
+      // percentages, and available right now.
+      const overlay = wavesurfer.getWrapper();
+      startHandle = createSelectionHandle("start");
+      endHandle = createSelectionHandle("end");
+      overlay.append(startHandle, endHandle);
+      startHandle.addEventListener("pointerdown", onHandleDown("start"));
+      startHandle.addEventListener("pointermove", onHandleMove);
+      startHandle.addEventListener("pointerup", onHandleUp);
+      startHandle.addEventListener("pointercancel", onHandleUp);
+      endHandle.addEventListener("pointerdown", onHandleDown("end"));
+      endHandle.addEventListener("pointermove", onHandleMove);
+      endHandle.addEventListener("pointerup", onHandleUp);
+      endHandle.addEventListener("pointercancel", onHandleUp);
+
+      applyRange({ start: 0, end: loadedDuration }, true);
       setLoading(false);
     });
 
@@ -254,6 +439,8 @@ export function WaveformEditor({
 
     return () => {
       container.removeEventListener("click", onWaveformClick);
+      startHandle?.remove();
+      endHandle?.remove();
       wavesurfer.destroy();
       wavesurferRef.current = null;
       void graph?.ctx.close().catch(() => undefined);
@@ -301,17 +488,28 @@ export function WaveformEditor({
     const wavesurfer = wavesurferRef.current;
     if (!wavesurfer) return;
     await resume();
-    await wavesurfer.playPause().catch(() => undefined);
+    if (wavesurfer.isPlaying()) {
+      wavesurfer.pause();
+      return;
+    }
+    const { start, end } = selectionRef.current;
+    const position = wavesurfer.getCurrentTime();
+    // Resume where the playhead already sits inside the selection, otherwise
+    // jump to the green start handle instead of starting from the top.
+    const insideSelection = position >= start && position < end;
+    await wavesurfer
+      .play(insideSelection ? undefined : start)
+      .catch(() => undefined);
   }, [resume]);
 
   const previewSelection = useCallback(async () => {
     const wavesurfer = wavesurferRef.current;
     if (!wavesurfer || selectionDuration <= 0) return;
     await resume();
-    // play(start, end) seeks to `start` and pauses again at `end`.
-    await wavesurfer
-      .play(selectionRef.current.start, selectionRef.current.end)
-      .catch(() => undefined);
+    const { start, end } = selectionRef.current;
+    // play(start, end) seeks to the start handle and stops at the red one, so
+    // only the selected portion is heard.
+    await wavesurfer.play(start, end).catch(() => undefined);
   }, [resume, selectionDuration]);
 
   const skip = useCallback(
