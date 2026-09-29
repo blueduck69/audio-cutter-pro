@@ -43,7 +43,7 @@
 }
 
 /* CHANGE VALUES FOR THEME */
-/* Audio Cutter — clean white surfaces, blue primary, emerald accents */
+/* Audio Cutter Pro — clean white surfaces, blue primary, emerald accents */
 :root {
   --radius: 0.75rem;
   --background: oklch(0.985 0.003 247.9);
@@ -127,7 +127,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   WaveSurfer selection region handles (Audio Cutter)
+   WaveSurfer selection region handles (Audio Cutter Pro)
    -------------------------------------------------------------------------- */
 .ws-handle-grip {
   display: flex;

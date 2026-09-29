@@ -71,18 +71,19 @@ function SliderRow({
 
 export function EnhancePanel({ settings, onChange, onReset }: Props) {
   return (
-    <Card className="gap-0 py-0 shadow-sm">
+    <Card className="gap-0 py-0 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_40px_-28px_rgba(15,23,42,0.28)]">
       <CardHeader className="flex-row items-center justify-between gap-4 border-b py-5">
         <div className="flex items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700">
             <SlidersHorizontal className="size-5" />
           </span>
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Audio Enhance
+              Audio enhancement
             </h2>
             <p className="text-xs text-muted-foreground">
-              Adjust the settings and listen to the changes in real time.
+              Refine the tone, level and timing. Every change is audible
+              instantly.
             </p>
           </div>
         </div>
@@ -176,7 +177,7 @@ export function EnhancePanel({ settings, onChange, onReset }: Props) {
             <div>
               <p className="text-sm font-medium text-slate-700">Normalize</p>
               <p className="text-[11px] text-muted-foreground">
-                Equalizes audio levels
+                Sets a consistent, confident level
               </p>
             </div>
           </div>
@@ -187,6 +188,11 @@ export function EnhancePanel({ settings, onChange, onReset }: Props) {
             aria-label="Normalize audio"
           />
         </div>
+
+        <p className="text-[11px] leading-relaxed text-slate-400 md:col-span-2">
+          Tip: a short fade in and fade out keeps a ringtone from starting or
+          ending abruptly.
+        </p>
       </CardContent>
     </Card>
   );

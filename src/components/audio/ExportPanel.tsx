@@ -39,17 +39,17 @@ export function ExportPanel({
   disabled,
 }: Props) {
   return (
-    <Card className="gap-0 py-0 shadow-sm lg:sticky lg:top-24">
+    <Card className="gap-0 py-0 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_40px_-28px_rgba(15,23,42,0.28)] lg:sticky lg:top-24">
       <CardHeader className="flex-row items-center gap-3 border-b py-5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700">
           <Download className="size-5" />
         </span>
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            Export Settings
+            Export settings
           </h2>
           <p className="text-xs text-muted-foreground">
-            Choose quality and format for your MP3 file.
+            Choose the quality and format for your ringtone file.
           </p>
         </div>
       </CardHeader>
@@ -79,7 +79,7 @@ export function ExportPanel({
 
         <div className="space-y-2">
           <div className="flex items-center gap-1.5">
-            <p className="text-sm font-medium text-slate-700">Sample Rate</p>
+            <p className="text-sm font-medium text-slate-700">Sample rate</p>
             <Info className="size-3.5 text-slate-400" />
           </div>
           <Select
@@ -100,7 +100,7 @@ export function ExportPanel({
         </div>
 
         <div className="space-y-2">
-          <p className="text-sm font-medium text-slate-700">File Name</p>
+          <p className="text-sm font-medium text-slate-700">File name</p>
           <div className="relative">
             <Input
               value={filename}
@@ -117,7 +117,7 @@ export function ExportPanel({
             type="button"
             onClick={onExport}
             disabled={disabled || exporting}
-            className="h-12 w-full bg-emerald-500 text-base font-semibold text-white shadow-sm hover:bg-emerald-600"
+            className="h-12 w-full bg-emerald-600 text-base font-semibold text-white shadow-[0_6px_18px_-8px_rgba(5,150,105,0.7)] hover:bg-emerald-700"
           >
             {exporting ? (
               <>
@@ -131,8 +131,9 @@ export function ExportPanel({
               </>
             )}
           </Button>
-          <p className="text-center text-[11px] text-muted-foreground">
-            This will download only the selected portion with your enhancements.
+          <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
+            Exports the selected range with your enhancements applied. Ringtones
+            work best at 30 seconds or less.
           </p>
         </div>
       </CardContent>

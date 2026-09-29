@@ -1,7 +1,7 @@
 {
-  "name": "Audio Cutter — Trim, Enhance & Export MP3",
-  "short_name": "Audio Cutter",
-  "description": "Cut, enhance and export audio locally in your browser.",
+  "name": "Audio Cutter Pro — Ringtone & Audio Cutter",
+  "short_name": "Audio Cutter Pro",
+  "description": "Cut, refine and export ringtones and audio locally in your browser.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

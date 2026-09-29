@@ -452,8 +452,8 @@ export function WaveformEditor({
       </div>
 
       <p className="text-xs text-muted-foreground lg:text-right">
-        Drag the green and red handles to set the range — or click the waveform
-        to move the playhead.
+        Drag the green handle to set the start and the red handle to set the
+        end. Click anywhere on the waveform to move the playhead.
       </p>
     </div>
   );
