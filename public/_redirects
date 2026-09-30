@@ -1,0 +1,5 @@
+# Cloudflare Pages SPA fallback.
+# Deep links like /auth and /dashboard are client-side routes, so any request
+# that is not a real file must be served the app shell instead of a 404.
+# Vite copies this file from /public into dist/ during `vite build`.
+/*    /index.html   200

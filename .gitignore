@@ -1,4 +1,8 @@
 .env.local
 node_modules
 dist
-src/convex/_generated
+
+# NOTE: `src/convex/_generated` is intentionally committed.
+# Vercel and Cloudflare Pages run `tsc -b && vite build` without a Convex
+# deployment available, so the generated API types must be present in the
+# checkout or the build fails with "Cannot find module '@/convex/_generated/api'".
