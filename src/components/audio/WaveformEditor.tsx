@@ -252,6 +252,24 @@ export function WaveformEditor({
       offset: number;
       moved: boolean;
     } | null = null;
+    /** Throttle for live seeking while a handle is dragged during playback. */
+    let lastDragSeekAt = 0;
+
+    /**
+     * While audio is playing, moving a handle takes the music with it: the
+     * playhead jumps to the handle you are holding (green = start, red = end)
+     * and keeps rolling from there instead of staying where it was.
+     */
+    const seekToHandle = (side: HandleSide, force = false) => {
+      if (!wavesurfer.isPlaying()) return;
+      const now = performance.now();
+      // Seeking every pointermove would stutter the media element, so this is
+      // limited to roughly every 70ms — except on release, which is exact.
+      if (!force && now - lastDragSeekAt < 70) return;
+      lastDragSeekAt = now;
+      const current = selectionRef.current;
+      wavesurfer.setTime(side === "start" ? current.start : current.end);
+    };
 
     const placeHandles = (next: Selection) => {
       const total = durationRef.current;
@@ -332,6 +350,8 @@ export function WaveformEditor({
         applyRange({ start: current.start, end }, false);
       }
       drag.moved = true;
+      // Playback follows the handle in real time instead of ignoring the drag.
+      seekToHandle(drag.side);
     };
 
     const onHandleUp = (event: PointerEvent) => {
@@ -351,8 +371,11 @@ export function WaveformEditor({
         // stays put, then let normal seeking resume.
         suppressSeekUntilRef.current = performance.now() + 250;
         const current = selectionRef.current;
-        // Playback picks up from the handle you just moved instead of 00:00.
-        if (!wavesurfer.isPlaying()) {
+        if (wavesurfer.isPlaying()) {
+          // Land exactly on the handle and keep playing from there.
+          seekToHandle(side, true);
+        } else {
+          // Paused: the playhead waits on the handle so Play resumes from it.
           wavesurfer.setTime(side === "start" ? current.start : current.end);
         }
         updateSelection(current);
@@ -651,7 +674,8 @@ export function WaveformEditor({
 
       <p className="text-xs text-muted-foreground lg:text-right">
         Drag the green handle to set the start and the red handle to set the
-        end. Click anywhere on the waveform to move the playhead.
+        end. Slide either one while the track is playing and the music jumps
+        straight to it; click anywhere on the waveform to move the playhead.
       </p>
     </div>
   );

@@ -5,6 +5,7 @@ import {
   AudioLines,
   CloudUpload,
   Cpu,
+  LoaderCircle,
   Music4,
   RefreshCcw,
   Scissors,
@@ -230,8 +231,13 @@ export default function AudioCutter() {
         <div
           role="button"
           tabIndex={0}
-          onClick={() => inputRef.current?.click()}
+          aria-busy={decoding}
+          onClick={() => {
+            if (decoding) return;
+            inputRef.current?.click();
+          }}
           onKeyDown={(event) => {
+            if (decoding) return;
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
               inputRef.current?.click();
@@ -239,12 +245,13 @@ export default function AudioCutter() {
           }}
           onDragOver={(event) => {
             event.preventDefault();
-            setDragActive(true);
+            if (!decoding) setDragActive(true);
           }}
           onDragLeave={() => setDragActive(false)}
           onDrop={(event) => {
             event.preventDefault();
             setDragActive(false);
+            if (decoding) return;
             const dropped = event.dataTransfer.files?.[0];
             if (dropped) void loadFile(dropped);
           }}
@@ -253,23 +260,51 @@ export default function AudioCutter() {
             dragActive
               ? "border-blue-500 bg-blue-50/60"
               : "border-slate-200 hover:border-blue-300 hover:bg-blue-50/30",
+            decoding && "cursor-progress",
           )}
         >
-          <span className="grid size-14 place-items-center rounded-full bg-blue-50 text-blue-700">
-            <CloudUpload className="size-7" />
-          </span>
-          <p className="text-base font-semibold text-slate-800">
-            {decoding
-              ? "Reading your audio file…"
-              : "Drop your audio file here, or click to browse"}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            MP3, WAV, M4A, AAC and FLAC · Files up to{" "}
-            {formatBytes(MAX_FILE_BYTES)}
-          </p>
-          <p className="text-xs text-slate-400">
-            Most ringtones are 30 seconds or less.
-          </p>
+          {decoding ? (
+            <>
+              <span className="relative grid size-14 place-items-center rounded-full bg-blue-50 text-blue-700">
+                <span className="absolute inset-0 animate-ping rounded-full bg-blue-200/50" />
+                <LoaderCircle className="relative size-7 animate-spin" />
+              </span>
+              <p className="text-base font-semibold text-slate-800">
+                Reading your audio file…
+              </p>
+              <div className="h-1.5 w-52 overflow-hidden rounded-full bg-blue-100/80">
+                <motion.span
+                  className="block h-full w-1/3 rounded-full bg-blue-600"
+                  animate={{ x: ["-110%", "310%"] }}
+                  transition={{
+                    duration: 1.2,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  }}
+                />
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Decoding locally in your browser — nothing is uploaded. Long
+                tracks can take a few seconds.
+              </p>
+            </>
+          ) : (
+            <>
+              <span className="grid size-14 place-items-center rounded-full bg-blue-50 text-blue-700">
+                <CloudUpload className="size-7" />
+              </span>
+              <p className="text-base font-semibold text-slate-800">
+                Drop your audio file here, or click to browse
+              </p>
+              <p className="text-sm text-muted-foreground">
+                MP3, WAV, M4A, AAC and FLAC · Files up to{" "}
+                {formatBytes(MAX_FILE_BYTES)}
+              </p>
+              <p className="text-xs text-slate-400">
+                Most ringtones are 30 seconds or less.
+              </p>
+            </>
+          )}
           <input
             ref={inputRef}
             type="file"
